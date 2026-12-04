@@ -156,7 +156,8 @@ console.log('\n체크리스트 한눈에 보기');
 ok('다 끝낸 단원은 초록 ✓, 일부는 몇 명인지, 아무도 안 한 건 회색', () => {
   set('CLASSCHECK_CACHE', {
     c1: { id: 'c1', units: [{ id: 'u1', name: '다항식' }, { id: 'u2', name: '방정식' }, { id: 'u3', name: '부등식' }],
-          marks: { u1: { s1: true, s2: true, s3: true }, u2: { s1: true } } }
+          marks: { u1: { s1: true, s2: true, s3: true }, 'u1~p': { s1: true, s2: true, s3: true }, 'u1~w': { s1: true, s2: true, s3: true },
+                   u2: { s1: true }, 'u2~p': { s1: true }, 'u2~w': { s1: true }, u3: { s1: true, s2: true, s3: true } } }
   });
   set('ckGroup', ''); set('ckBoardClassId', 'c1'); set('ckShowOld', true);   // 이 묶음은 만든 날 없는 옛 id(u1…)라 지난 것까지 보기
   const h = T.ckOverviewHtml(get('CLASSES'));
@@ -184,11 +185,11 @@ ok('체크리스트: 이번 시즌에 만든 항목만, 지난 것은 숨기고 
     naesinItems: [{ id: idPrep, name: '1주차', book: '기출편' }], marks: {} } });
   set('ckShowOld', false);
   assert.strictEqual(T.ckItemDate(idNew), plus(-5));
-  assert.strictEqual(T.ckColumns('c1').map(c => c.name).join(','), '원의 방정식,1주차', '시즌 시작 1주 전에 미리 만든 것은 이번 시즌');
+  assert.strictEqual(T.ckColumns('c1').map(c => c.name).join(','), '원의 방정식,원의 방정식,원의 방정식,1주차', '시즌 시작 1주 전에 미리 만든 것은 이번 시즌');
   assert.strictEqual(T.ckOldCount(), 2);
   assert.ok(T.ckOverviewHtml(get('CLASSES')).includes('지난 시즌 항목 2개는 숨겼어요'));
   set('ckShowOld', true);
-  assert.strictEqual(T.ckColumns('c1').length, 4);
+  assert.strictEqual(T.ckColumns('c1').length, 10);
   set('ckShowOld', false);
   assert.ok(se && se.id === 'now');
 });

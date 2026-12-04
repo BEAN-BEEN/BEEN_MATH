@@ -3151,7 +3151,11 @@ function myUnitProgressHtml(){
     let units=Array.isArray(chk.units)?chk.units:[];
     if(!units.length && chk.oap && Object.keys(chk.oap).length) units=[{id:'u1', name:chk.unit||'오답'}];
     if(!units.length) return '';
-    const mine=u=>{ const m=(chk.marks&&chk.marks[u.id]) || (u.id==='u1'?chk.oap:null) || {}; return !!m[STUDENT.id]; };
+    // 단원 하나 = 교재 · 추가 프린트 · 주간지 세 칸(선생님 체크리스트와 같은 키). 세 칸 다 해야 그 단원 끝.
+    const PARTS=[['','교재'],['~p','추가 프린트'],['~w','주간지']];
+    const partOn=(u,k)=>{ const m=(chk.marks&&chk.marks[u.id+k]) || ((u.id==='u1'&&!k)?chk.oap:null) || {}; return !!m[STUDENT.id]; };
+    const partsOf=u=>PARTS.map(([k,l])=>({label:l, on:partOn(u,k)}));
+    const mine=u=>partsOf(u).every(x=>x.on);
     const doneN=units.filter(mine).length, left=units.length-doneN;
     const pct=Math.round(doneN/units.length*100);
     return `<div style="margin-top:12px;padding-top:12px;border-top:1px solid var(--border)">
@@ -3164,9 +3168,10 @@ function myUnitProgressHtml(){
       </div>
       <div style="display:flex;flex-wrap:wrap;gap:6px">
         ${units.map(u=>{ const on=mine(u);
-          return `<span style="font-size:12px;font-weight:600;padding:5px 11px;border-radius:10px;background:${on?'var(--green-light)':'var(--bg)'};color:${on?'var(--green)':'var(--text-muted)'}">${on?'✓ ':'○ '}${(u.name||'').replace(/</g,'&lt;')}</span>`; }).join('')}
+          const left=partsOf(u).filter(x=>!x.on).map(x=>x.label);
+          return `<span title="${on?'교재·추가 프린트·주간지 완료':'남은 것: '+left.join(', ')}" style="font-size:12px;font-weight:600;padding:5px 11px;border-radius:10px;background:${on?'var(--green-light)':'var(--bg)'};color:${on?'var(--green)':'var(--text-muted)'}">${on?'✓ ':'○ '}${(u.name||'').replace(/</g,'&lt;')}${(!on&&left.length<3)?` <span style="font-size:11px;font-weight:500">(${left.join('·')} 남음)</span>`:''}</span>`; }).join('')}
       </div>
-      <div style="font-size:11px;color:var(--text-muted);margin-top:6px">${doneN}/${units.length} 완료 · 선생님이 확인하면 체크돼요</div>
+      <div style="font-size:11px;color:var(--text-muted);margin-top:6px">${doneN}/${units.length} 완료 · 단원마다 교재·추가 프린트·주간지를 선생님이 확인하면 체크돼요</div>
     </div>`;
   }).filter(Boolean).join('');
   return blocks;

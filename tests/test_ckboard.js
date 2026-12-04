@@ -68,17 +68,19 @@ const NAESIN = [
   ok("방학 단원과 교재 항목이 한 줄로 이어진다", () => {
     seed({ units: UNITS, naesinItems: NAESIN });
     const cols = sb.ckColumns(CID);
-    assert.strictEqual(cols.length, 5);
-    assert.strictEqual(cols.map(c => c.name).join(','), '1단원,2단원,1주차,2주차,1주차');
+    assert.strictEqual(cols.length, 9, '단원 하나가 교재·추가 프린트·주간지 세 칸');
+    assert.strictEqual(cols.map(c => c.name).join(','), '1단원,1단원,1단원,2단원,2단원,2단원,1주차,2주차,1주차');
+    assert.strictEqual(cols.slice(0, 3).map(c => c.part).join(','), '교재,추가 프린트,주간지');
+    assert.strictEqual(cols.slice(0, 3).map(c => c.id).join(','), 'u1,u1~p,u1~w', '교재 칸 id는 단원 id 그대로(옛 체크 유지)');
   });
   ok("각 열이 어느 묶음인지 들고 있다", () => {
     seed({ units: UNITS, naesinItems: NAESIN });
     const cols = sb.ckColumns(CID);
     assert.strictEqual(cols[0].group, '방학 단원');
     assert.strictEqual(cols[0].kind, 'unit');
-    assert.strictEqual(cols[2].group, '마스터교재');
-    assert.strictEqual(cols[2].kind, 'naesin');
-    assert.strictEqual(cols[4].group, '기출편');
+    assert.strictEqual(cols[6].group, '마스터교재');
+    assert.strictEqual(cols[6].kind, 'naesin');
+    assert.strictEqual(cols[8].group, '기출편');
   });
   ok("묶음 목록은 방학 단원 + 교재 3종", () => {
     assert.strictEqual(sb.ckGroups().join(','), '방학 단원,마스터교재,기출편,유형편');
@@ -114,10 +116,10 @@ const NAESIN = [
     seed({ units: UNITS, naesinItems: NAESIN, marks: { u1: { s1: true } }, naesinMarks: { n1: { s1: true, s2: true } } });
     set('ckGroup', '');
     const h = sb.classCheckBoardHtml();
-    assert.ok(/방학 단원 <strong>2<\/strong> <span[^>]*>1\/4</.test(h), '방학 단원 진행이 1/4가 아님');
+    assert.ok(/방학 단원 <strong>2<\/strong> <span[^>]*>1\/12</.test(h), '방학 단원 진행이 1/12(2단원×3칸×2명)가 아님');
     assert.ok(/마스터교재 <strong>2<\/strong> <span[^>]*>2\/4</.test(h), '마스터교재 진행이 2/4가 아님');
     assert.ok(/유형편 <strong>0<\/strong>/.test(h), '빈 교재도 보여야 함');
-    assert.ok(/전체 <strong>5<\/strong>/.test(h), '전체가 5가 아님');
+    assert.ok(/전체 <strong>5<\/strong>/.test(h), '전체가 5가 아님(단원은 하나로 센다)');
   });
 
   console.log('\n체크가 서로 안 섞이는가');
@@ -126,8 +128,9 @@ const NAESIN = [
     const cols = sb.ckColumns(CID);
     assert.strictEqual(sb.ckMarked(CID, cols[0], 's1'), true);
     assert.strictEqual(sb.ckMarked(CID, cols[0], 's2'), false);
-    assert.strictEqual(sb.ckMarked(CID, cols[2], 's2'), true);
-    assert.strictEqual(sb.ckMarked(CID, cols[2], 's1'), false);
+    assert.strictEqual(sb.ckMarked(CID, cols[1], 's1'), false, '교재 체크가 프린트 칸에 번짐');
+    assert.strictEqual(sb.ckMarked(CID, cols[6], 's2'), true);
+    assert.strictEqual(sb.ckMarked(CID, cols[6], 's1'), false);
   });
   await okA("교재 체크는 naesinMarks에만 저장된다 (방학 기록 안 건드림)", async () => {
     seed({ units: UNITS, naesinItems: NAESIN, marks: { u1: { s1: true } } });
