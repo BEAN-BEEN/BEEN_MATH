@@ -4228,6 +4228,7 @@ function rDashboard(){
         ${dashIsToday()?'':'<button class="btn btn-primary btn-sm" style="padding:3px 10px;font-size:12.5px" onclick="dashGoToday()">오늘로</button>'}
       </div>
       ${(todayCls.length&&dashIsToday())?`<button class="btn btn-outline btn-sm" onclick="doRemindToday()">오늘 반 알림</button>`:''}
+      ${todayCls.length>1?`<span style="display:flex;gap:4px;margin-left:auto"><button class="btn btn-outline btn-sm" style="padding:3px 9px;font-size:12.5px" onclick="dashFoldAll(true)">▸ 모두 접기</button><button class="btn btn-outline btn-sm" style="padding:3px 9px;font-size:12.5px" onclick="dashFoldAll(false)">▾ 모두 펴기</button></span>`:''}
     </div>
     ${todayRosterHtml(todayCls, subs)}
     ${dashJikboHtml()}
@@ -5958,6 +5959,19 @@ async function dashCheck(sid){
 // 🗓️ 오늘 수업 반 통합 보드 — 반 시간·숙제·진도 + 학생(접기) + 결석/단원 체크
 //   dashDay: 보고 있는 날짜(YYYY-MM-DD). 어제·지난 수업도 그대로 볼 수 있어요.
 let dashClsCollapsed={}, dashDateStr=null;
+// 📂 오늘 수업 반 카드 접기 — 접은 반은 제목 줄만 남는다. 다시 그려도(저장·날짜 이동) 그대로, 기기에 기억.
+let dashClsFold=(function(){ try{ return JSON.parse(localStorage.getItem('bm_dashfold')||'{}')||{}; }catch(e){ return {}; } })();
+function dashFoldSave(){ try{ localStorage.setItem('bm_dashfold', JSON.stringify(dashClsFold)); }catch(e){} }
+function dashFoldApply(id){
+  const b=document.getElementById('dcb_'+id), t=document.getElementById('dct_'+id);
+  if(b&&b.style) b.style.display=dashClsFold[id]?'none':'';
+  if(t) t.textContent=dashClsFold[id]?'▸':'▾';
+}
+function dashToggleCls(id){ if(dashClsFold[id]) delete dashClsFold[id]; else dashClsFold[id]=1; dashFoldSave(); dashFoldApply(id); }
+function dashFoldAll(fold){
+  document.querySelectorAll('[data-dcls]').forEach(el=>{ const id=el.getAttribute('data-dcls'); if(fold) dashClsFold[id]=1; else delete dashClsFold[id]; dashFoldApply(id); });
+  dashFoldSave();
+}
 function dashDay(){ return dashDateStr || bmToday(); }
 function dashDateObj(){ const s=dashDay(); return new Date(+s.slice(0,4), +s.slice(5,7)-1, +s.slice(8,10)); }
 function dashIsToday(){ return dashDay()===bmToday(); }
@@ -6249,7 +6263,7 @@ function todayRosterHtml(todayCls, subs){
   if(!todayCls.length) return `<div class="card" style="margin-top:16px;text-align:center;padding:24px;color:var(--text-muted)">${dashIsToday()?'오늘은 수업이 없어요 ':'이 날은 수업이 없어요 '}</div>`;
   const todayStr=dashDay();
   const absentSet=new Set(getAbsences().filter(a=>a.date===todayStr).map(a=>a.studentId));
-  return `<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(340px,1fr));gap:14px;margin-top:14px">`+ todayCls.map(c=>{
+  return `<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(340px,1fr));gap:14px;margin-top:14px;align-items:start">`+ todayCls.map(c=>{
     const sts=getStudentsByClass(c.id);
     const clsAsgns=getAssignments().filter(a=>a.classId===c.id);
     // 오늘 숙제 = 마감일이 오늘(=오늘 수업일)인 숙제. 여러 개면 가장 최근 출제 1개.
@@ -6301,11 +6315,13 @@ function todayRosterHtml(todayCls, subs){
       return `${el(x.title)}${extra?`<div style="font-size:12.5px;color:var(--text-muted);font-weight:400;margin-top:1px">${extra}</div>`:''}`; };
     const testedToday=!!(chk.testLog&&chk.testLog[todayStr]);
     const prevCD=prevClassDate(c), testedPrev=!!(chk.testLog&&prevCD&&chk.testLog[prevCD]);
-    return `<div class="card" style="margin:0">
-      <div style="display:flex;justify-content:space-between;align-items:baseline;flex-wrap:wrap;gap:6px">
-        <div class="card-title" style="margin:0">${c.name} ${timeLbl?`<span style="font-size:13px;color:var(--primary);font-weight:700">${timeLbl}</span>`:''}${c.subject?` <span style="font-size:12.5px;color:var(--text-muted);font-weight:400">${c.subject}</span>`:''}${presN?` <span class="badge b-green">출석 ${presN}</span>`:''}${absN?` <span class="badge b-red">결석 ${absN}</span>`:''}${unkN?` <span class="badge b-yellow">미확인 ${unkN}</span>`:''}</div>
+    const folded=!!dashClsFold[c.id];
+    return `<div class="card" style="margin:0" data-dcls="${c.id}">
+      <div style="display:flex;justify-content:space-between;align-items:baseline;flex-wrap:wrap;gap:6px;cursor:pointer" title="눌러서 접기·펴기" onclick="if(!event.target.closest('button,input,a'))dashToggleCls('${c.id}')">
+        <div class="card-title" style="margin:0"><span id="dct_${c.id}" style="display:inline-block;width:14px;color:var(--text-muted);font-size:13px">${folded?'▸':'▾'}</span>${c.name} ${timeLbl?`<span style="font-size:13px;color:var(--primary);font-weight:700">${timeLbl}</span>`:''}${c.subject?` <span style="font-size:12.5px;color:var(--text-muted);font-weight:400">${c.subject}</span>`:''}${presN?` <span class="badge b-green">출석 ${presN}</span>`:''}${absN?` <span class="badge b-red">결석 ${absN}</span>`:''}${unkN?` <span class="badge b-yellow">미확인 ${unkN}</span>`:''}</div>
         <span style="font-size:13px;color:var(--text-muted)">${sts.length}명</span>
       </div>
+      <div id="dcb_${c.id}" style="${folded?'display:none':''}">
       <div style="background:var(--bg);border-radius:10px;padding:7px 10px;margin:6px 0">
         ${line('','오늘 진도', el(pl&&pl.content), true)}
         ${line('','지난 진도', el(plPrev&&plPrev.content))}
@@ -6337,6 +6353,7 @@ function todayRosterHtml(todayCls, subs){
         <summary style="cursor:pointer;font-size:12.5px;color:var(--text-muted);padding:3px 0">학생 명단 · 이름을 누르면 학교·범위</summary>
         ${sts.length?rows:'<div style="color:var(--text-muted);padding:8px">배정된 학생이 없어요</div>'}
       </details>
+      </div>
     </div>`;
   }).join('')+`</div>`;
 }

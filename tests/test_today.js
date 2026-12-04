@@ -181,4 +181,21 @@ ok('메뉴마다 짧은 이름이 있다', () => {
   assert.ok(get('NAV').every(n => n.short && n.short.length <= 8));
 });
 
+ok('오늘 수업 반 카드 — 제목 줄을 누르면 접히고, 접은 반은 기억한다', () => {
+  const C = get('CLASSES')[0];
+  set('dashClsFold', {});
+  let h = T.todayRosterHtml([C], []);
+  assert.ok(h.includes('id="dcb_c1" style=""'), '처음엔 펼쳐짐');
+  assert.ok(h.includes("dashToggleCls('c1')"));
+  assert.ok(bal(h, 'div') && bal(h, 'details'));
+  T.dashToggleCls('c1');
+  assert.ok(get('dashClsFold').c1);
+  h = T.todayRosterHtml([C], []);
+  assert.ok(h.includes('id="dcb_c1" style="display:none"'), '다시 그려도 접힌 채');
+  assert.ok(h.includes('고1T A1') && h.includes('3명'), '접어도 반 이름·인원은 보임');
+  assert.ok(bal(h, 'div'));
+  T.dashToggleCls('c1');
+  assert.ok(!get('dashClsFold').c1);
+});
+
 console.log('\n' + pass + ' passed');
