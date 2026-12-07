@@ -565,9 +565,17 @@ function classHistoryHtml(s){
       :'<div style="font-size:12.5px;color:var(--text-muted)">반 이동 기록이 아직 없어요 (지금 반 기준으로 숙제가 보여요)</div>'}
   </div>`;
 }
-// 숙제 a의 인원 명단 = 출제일에 그 반 소속이던 재원생 (반이동해 나간 학생도 지난 숙제엔 그대로 뜸)
+// 📋 숙제 명단을 세는 날 — 2026-12-01 이후에 낸 숙제는 마감일(= 검사하는 수업 날) 그 반 명단.
+//   예: 12/5 첫 수업에 내고 12/6에 반 편성이 바뀌면, 12/12에 실제로 그 반에 오는 학생이 숙제 대상.
+//   그 전 숙제는 예전처럼 출제일 기준(지난 시즌 제출률이 흔들리지 않게). 학생 화면(student.html)과 같은 규칙.
+const HW_DUE_ROSTER_FROM='2026-12-01';
+function hwRosterDate(a){
+  const base=(a&&(a.startDate||a.createdAt||a.dueDate))||'';
+  return (base && base>=HW_DUE_ROSTER_FROM && a.dueDate) ? a.dueDate : base;
+}
+// 숙제 a의 인원 명단 = 명단 기준일(hwRosterDate)에 그 반 소속인 재원생
 function hwStudents(a){
-  const d=(a&&(a.startDate||a.createdAt||a.dueDate))||'';
+  const d=hwRosterDate(a);
   // 🙋 개별 숙제(studentIds)면 고른 학생만 — 반 전체가 아니라 그 몇 명이 명단이다.
   const only=(a && Array.isArray(a.studentIds) && a.studentIds.length) ? new Set(a.studentIds) : null;
   return STUDENTS_CACHE.filter(s=> isActiveStudent(s)
