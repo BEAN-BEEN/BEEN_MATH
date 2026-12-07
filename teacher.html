@@ -6259,6 +6259,231 @@ function hwPillsHtml(aid, sid, pct){
       return `<button type="button" title="${g[1].split(' ').slice(1).join(' ')}" style="border:none;${i?'border-left:1px solid #E7EAEE;':''}padding:5px 10px;font-size:13px;font-family:inherit;cursor:pointer;${on?'background:var(--primary);color:#fff;font-weight:700':'background:transparent;color:var(--text-muted);font-weight:500'}" onclick="doQuickCheck('${aid}','${sid}','${g[0]}')">${HW_SHORT[g[0]]||g[1]}</button>`; }).join('')
     + '</span>';
 }
+// 📊 오답 한눈에 — 반 카드에서 Daily Test·숙제·추가 프린트를 '학생 × 문항' 표로 본다.
+//   Daily Test(exams)는 칸을 눌러 O/X를 바로 기록한다(반 전체를 한 화면에서 — 학생 한 명씩 고르던 정오표 대신).
+//   숙제·프린트(번호 있는 숙제)는 학생이 낸 틀린 번호를 보여주고, 안 낸 학생은 선생님이 번호를 적어 넣는다.
+//   추가 프린트도 '숙제 입력'에서 번호를 넣어 등록하면 여기 같이 뜬다.
+let dashMissSel={}, dashMissOpen={};
+function missNoCmp(a,b){ return (parseFloat(a)-parseFloat(b)) || (a>b?1:(a<b?-1:0)); }
+function missItems(classId){
+  const day=x=>String(x||'').slice(0,10);
+  const ex=getExams().filter(e=>e.classId===classId)
+    .map(e=>({ type:'e', id:e.id, date:day(e.date||e.createdAt), title:e.title||'', obj:e }));
+  const as=getAssignments().filter(a=>a.classId===classId && (a.probLabel||(a.probStart&&a.probEnd)))
+    .map(a=>({ type:'a', id:a.id, date:day(a.startDate||a.createdAt), title:a.title||'', obj:a }));
+  const byDate=(x,y)=>(y.date||'').localeCompare(x.date||'');
+  return ex.sort(byDate).slice(0,3).concat(as.sort(byDate).slice(0,3)).sort(byDate);
+}
+// 숙제의 번호 전체 — probLabel(낱개·범위) 또는 probStart~probEnd
+function missAsgnNos(a){
+  if(a.probLabel) return parseCheckLabels(String(a.probLabel));
+  const s=parseInt(a.probStart,10), e=parseInt(a.probEnd,10);
+  if(!(s>0&&e>=s)) return [];
+  return Array.from({length:Math.min(e-s+1,500)},(_,i)=>String(s+i));
+}
+// 이 제출에 문항별 기록이 있나 — 점수만 있는 제출은 어디를 틀렸는지 모른다
+function missExamOmr(e, sub){ return !!(sub && sub.answers && Object.keys(sub.answers).length && Object.keys(examKey(e)).length); }
+function missExamKnown(e, sub){ return !!sub && (sub.wrongNos!==undefined || !!sub.oxTs || missExamOmr(e, sub)); }
+function missExamWrong(e, sub){
+  // 점수만 있어도 만점이면 다 맞은 것 — 어디 틀렸는지 물을 필요가 없다
+  if(!missExamKnown(e, sub)) return (sub && sub.score!=null && sub.score!=='' && Number(sub.score)===examMaxScore(e)) ? [] : null;
+  if(missExamOmr(e, sub)) return examResultOf(e, sub).wrongNos.map(String);
+  return anParseNos(sub.wrongNos).map(String);
+}
+function missExamScore(e, wrong, skip){
+  const w=new Set((wrong||[]).map(String));
+  if(anProbs(e).length){ const ox={}; anProbs(e).forEach(p=>{ ox[String(p.no)]=!w.has(String(p.no)); }); return scoreFromOX(e, ox, skip).score; }
+  const nos=examNos(e); if(!nos.length) return null;
+  return Math.round((nos.length-nos.filter(n=>w.has(n)).length)/nos.length*examMaxScore(e));
+}
+// 표 하나에 필요한 값 — 계산만 (테스트가 이걸 본다)
+function missGrid(item, classId){
+  const absentOn=d=>new Set(getAbsences().filter(x=>x.date===d).map(x=>x.studentId));
+  if(item.type==='e'){
+    const e=item.obj, nos=examNos(e).slice().sort(missNoCmp);
+    const subs=getExamSubs().filter(s=>s.examId===e.id);
+    const sts=getStudentsByClass(classId).slice();
+    subs.forEach(s=>{ if(!sts.some(q=>q.id===s.studentId)) sts.push({ id:s.studentId, name:s.studentName||'(이름 없음)' }); });
+    const abs=absentOn(item.date);
+    const rows=sts.map(st=>{ const sub=subs.find(s=>s.studentId===st.id)||null; const wrong=missExamWrong(e, sub);
+      return { st, sub, known:wrong!==null, wrong:wrong||[], score:(sub&&sub.score!=null&&sub.score!=='')?sub.score:null,
+        omr:missExamOmr(e, sub), absent:abs.has(st.id) }; });
+    return { type:'e', nos, rows, max:examMaxScore(e), ...missCount(nos, rows) };
+  }
+  const a=item.obj, all=missAsgnNos(a), subs=getSubsByAssignment(a.id).filter(s=>!s.rejected);
+  const rows=hwStudents(a).map(st=>{ const sub=subs.find(s=>s.studentId===st.id)||null; const known=!!sub && Array.isArray(sub.wrongNos);
+    return { st, sub, known, wrong:known?sub.wrongNos.map(String):[], score:null, omr:false, absent:false }; });
+  // 번호가 30개 이하(프린트 한 장)면 전부, 많으면 누군가 틀린 번호만 칸으로
+  const wrongU=[...new Set(rows.flatMap(r=>r.wrong))];
+  const nos=(all.length && all.length<=30) ? [...new Set(all.concat(wrongU))].sort(missNoCmp) : wrongU.sort(missNoCmp);
+  return { type:'a', nos, rows, all, ...missCount(nos, rows) };
+}
+function missCount(nos, rows){
+  const entered=rows.filter(r=>r.known).length, cnt={};
+  nos.forEach(n=>{ cnt[n]=rows.filter(r=>r.known && r.wrong.indexOf(n)>=0).length; });
+  const top=nos.filter(n=>cnt[n]>0).slice().sort((x,y)=>cnt[y]-cnt[x] || missNoCmp(x,y)).slice(0,3);
+  return { entered, cnt, top };
+}
+function dashMissHtml(c){
+  const items=missItems(c.id);
+  if(!items.length) return '';
+  const key=dashMissSel[c.id]; const item=items.find(x=>x.type+':'+x.id===key) || items[0];
+  const g=missGrid(item, c.id), cid=c.id;
+  const head=g.top.length ? g.top.map(n=>`${anEsc(n)}번 ${g.cnt[n]}명`).join(' · ') : (g.entered?'다 맞음':'아직 기록 없음');
+  const chip=x=>{ const on=x===item; const ic=x.type==='e'?'📝':(/프린트/.test(x.title)?'📄':'📚');
+    return `<button type="button" class="btn btn-sm" style="padding:2px 8px;font-size:12px;${on?'background:var(--primary);color:#fff':'background:var(--surface);color:var(--text-sub);border:1px solid var(--border)'}" onclick="dashMissPick('${cid}','${x.type}:${x.id}')">${ic} ${anEsc(String(x.date).slice(5))} ${anEsc(x.title.length>16?x.title.slice(0,16)+'…':x.title)}</button>`; };
+  const th='padding:3px 0;min-width:30px;font-size:12px;text-align:center';
+  const hot=n=>{ const v=g.entered?g.cnt[n]/g.entered:0; return v>=0.5?'background:#FECACA;color:#B91C1C':(v>0?'background:#FEF2F2;color:#B91C1C':'color:var(--text-muted)'); };
+  const cell=(r,n)=>{
+    const x=r.wrong.indexOf(n)>=0;
+    const base='padding:0;text-align:center;border-left:1px solid var(--border)';
+    if(g.type==='e'){
+      const lock=r.omr, v=!r.known?'':(x?'X':'O');
+      const st=!r.known?'color:var(--text-muted)':(x?'background:#FEE2E2;color:#DC2626;font-weight:800':'color:#059669');
+      return `<td style="${base}"><button type="button" ${lock?'disabled title="OMR 답안이라 여기서 못 바꿔요"':`onclick="doMissToggle('${item.id}','${r.st.id}','${anEsc(n).replace(/'/g,'')}')"`} style="width:100%;min-width:30px;height:26px;border:none;cursor:${lock?'default':'pointer'};font-family:inherit;font-size:13px;${st};background-color:${x&&r.known?'#FEE2E2':'transparent'}">${v||'·'}</button></td>`;
+    }
+    return `<td style="${base};${x?'background:#FEE2E2;color:#DC2626;font-weight:800':''};height:26px;font-size:13px">${x?'X':(r.known?'':'')}</td>`;
+  };
+  const tail=r=>{
+    if(g.type==='e'){
+      if(r.omr) return `<span style="font-size:12px">${r.score!=null?anEsc(r.score)+'점':''} OMR</span>`;
+      if(!r.known) return r.score!=null?`<span style="font-size:12px;color:#B45309" title="점수만 있고 어디를 틀렸는지 기록이 없어요">${anEsc(r.score)}점 · 번호?</span> <button type="button" class="btn btn-outline btn-sm" style="padding:0 5px;font-size:11.5px" onclick="doMissAllO('${item.id}','${r.st.id}')">다 O</button>`
+        :`<button type="button" class="btn btn-outline btn-sm" style="padding:0 5px;font-size:11.5px" onclick="doMissAllO('${item.id}','${r.st.id}')">다 O</button>`;
+      return `<b style="font-size:12.5px">${anEsc(r.score!=null?r.score:'')}</b><span style="font-size:11.5px;color:var(--text-muted)">/${anEsc(g.max)}</span>`;
+    }
+    if(r.known) return `<span style="font-size:12px;color:${r.wrong.length?'#DC2626':'var(--green)'}">${r.wrong.length?r.wrong.length+'개':'다 맞음'}</span>`;
+    return `<input class="form-input" placeholder="틀린 번호 (없으면 0)" style="width:118px;padding:1px 5px;font-size:12px" onchange="doMissHwSave('${item.id}','${r.st.id}',this.value)">`;
+  };
+  const body=g.rows.map(r=>`<tr style="${r.absent?'background:var(--red-light)':''}">
+      <td style="position:sticky;left:0;background:var(--surface);padding:2px 6px;font-size:13px;font-weight:700;white-space:nowrap;cursor:pointer" onclick="openStuInfo('${r.st.id}')">${anEsc(r.st.name)}${r.absent?' <span style="font-size:11px;color:var(--red)">결석</span>':''}</td>
+      ${g.nos.map(n=>cell(r,n)).join('')}
+      <td style="padding:2px 6px;white-space:nowrap;text-align:left">${tail(r)}</td></tr>`).join('');
+  const foot=`<tr><td style="position:sticky;left:0;background:var(--surface);padding:2px 6px;font-size:12px;color:var(--text-muted);white-space:nowrap">틀린 사람</td>
+      ${g.nos.map(n=>`<td style="${th};font-weight:800;${hot(n)}">${g.cnt[n]||''}</td>`).join('')}<td style="font-size:11.5px;color:var(--text-muted);padding:2px 6px;white-space:nowrap">${g.entered}/${g.rows.length}명 기록</td></tr>`;
+  const empty=!g.nos.length ? `<div style="font-size:12.5px;color:var(--text-muted);padding:4px 2px">${g.type==='a'?'아직 아무도 틀린 번호를 안 냈어요. 아래에 적으면 표가 생겨요.':'문항 번호가 없어요 — 성적 탭에서 문항 수를 넣어 주세요.'}</div>`:'';
+  const tableHtml=`<div style="overflow-x:auto;margin-top:5px"><table style="border-collapse:collapse;font-size:13px;width:auto">
+      <thead><tr><th style="position:sticky;left:0;background:var(--surface);text-align:left;padding:2px 6px;font-size:12px">이름</th>${g.nos.map(n=>`<th style="${th};${hot(n)}">${anEsc(n)}</th>`).join('')}<th></th></tr></thead>
+      <tbody>${body}${g.nos.length?foot:''}</tbody></table></div>`;
+  const open=dashMissOpen[cid];
+  return `<details ${open?'open':''} ontoggle="dashMissOpen['${cid}']=this.open" style="background:var(--bg);border-radius:10px;padding:6px 10px;margin:6px 0">
+    <summary style="cursor:pointer;font-size:13px"><b>📊 오답 한눈에</b> <span style="color:var(--text-muted);font-size:12.5px">${anEsc(String(item.date).slice(5))} ${anEsc(item.title.length>14?item.title.slice(0,14)+'…':item.title)} — <b style="color:${g.top.length?'#DC2626':'var(--text-muted)'}">${head}</b></span></summary>
+    <div style="display:flex;gap:4px;flex-wrap:wrap;margin-top:6px">${items.map(chip).join('')}
+      <button type="button" class="btn btn-outline btn-sm" style="padding:2px 8px;font-size:12px" title="추가 프린트를 번호와 함께 숙제로 등록하면 여기 표로 떠요" onclick="openQuickHw();qhwPickClass('${cid}')">+ 프린트</button></div>
+    ${g.type==='e'?'<div style="font-size:11.5px;color:var(--text-muted);margin-top:4px">칸을 누르면 O ↔ X — 점수도 같이 바뀌어요</div>':''}
+    ${empty}${g.nos.length||g.type==='a'?tableHtml:''}
+  </details>`;
+}
+function dashMissPick(cid, key){ dashMissSel[cid]=key; dashMissOpen[cid]=true; rDashboard(); }
+async function missSaveExamSub(e, st, wrong){
+  const sub=getExamSubs().find(s=>s.examId===e.id && s.studentId===st.id);
+  const list=examNos(e).filter(n=>wrong.has(n));
+  const payload={ wrongNos:list.join(', '), score:missExamScore(e, list, skipSet(sub)), oxTs:Date.now() };
+  if(sub){ await db.collection('examSubs').doc(sub.id).update(payload); if(!cachePut('examSubs', sub.id, payload)) await loadExamSubs(); }
+  else{ const doc={ examId:e.id, examTitle:e.title, classId:e.classId, className:e.className, studentId:st.id, studentName:st.name,
+      submittedAt:new Date().toLocaleString('ko-KR'), comment:'', perQuestion:[], ts:Date.now(), ...payload };
+    const ref=await db.collection('examSubs').add(doc); if(!cacheAdd('examSubs', ref.id, doc)) await loadExamSubs(); }
+  return payload;
+}
+async function doMissToggle(examId, stId, no){
+  const e=getExams().find(x=>x.id===examId), st=getStudents().find(s=>s.id===stId)||(getExamSubs().find(s=>s.examId===examId&&s.studentId===stId)?{id:stId,name:getExamSubs().find(s=>s.examId===examId&&s.studentId===stId).studentName}:null);
+  if(!e||!st) return;
+  const sub=getExamSubs().find(s=>s.examId===examId && s.studentId===stId);
+  if(missExamOmr(e, sub)){ showToast('OMR로 낸 답안이라 여기서 못 바꿔요','warning'); return; }
+  const cur=new Set(missExamWrong(e, sub)||[]);
+  if(cur.has(no)) cur.delete(no); else cur.add(no);
+  try{ const p=await missSaveExamSub(e, st, cur); showToast(`${st.name} ${no}번 ${cur.has(no)?'X':'O'} — ${p.score}점`,'success'); dashMissOpen[e.classId]=true; rDashboard(); }
+  catch(err){ showToast('저장 실패: '+err.message,'error'); }
+}
+async function doMissAllO(examId, stId){
+  const e=getExams().find(x=>x.id===examId), st=getStudents().find(s=>s.id===stId);
+  if(!e||!st) return;
+  try{ const p=await missSaveExamSub(e, st, new Set()); showToast(`${st.name} 다 맞음 — ${p.score}점`,'success'); dashMissOpen[e.classId]=true; rDashboard(); }
+  catch(err){ showToast('저장 실패: '+err.message,'error'); }
+}
+// 숙제·프린트 — 안 낸 학생의 틀린 번호를 선생님이 적는다('0' = 다 맞음). 숙제 범위 밖 번호는 받지 않는다.
+async function doMissHwSave(aid, stId, raw){
+  const a=getAssignments().find(x=>x.id===aid), st=getStudents().find(s=>s.id===stId);
+  const txt=String(raw||'').trim(); if(!a||!st||!txt) return;
+  const nums=(txt==='0'||txt==='없음')?[]:parseCheckLabels(txt);
+  const all=missAsgnNos(a);
+  const out=all.length?nums.filter(n=>all.indexOf(n)<0):[];
+  if(out.length){ showToast(`숙제 범위 밖 번호: ${out.join(', ')} — 다시 적어 주세요`,'warning'); return; }
+  try{
+    const exist=getSubsByAssignment(aid).find(s=>s.studentId===stId && !s.rejected);
+    if(exist){ const patch={ wrongNos:nums }; await db.collection('submissions').doc(exist.id).update(patch); if(!cachePut('submissions', exist.id, patch)) await loadSubmissions(); }
+    else{
+      const oapOk={}, oapOffline={}; nums.forEach(n=>{ oapOk[n]=true; oapOffline[n]=true; });   // doOapTeacherCheck와 같은 모양 = 선생님 검사
+      const doc={ assignmentId:aid, assignmentTitle:a.title||'', classId:a.classId||'', className:a.className||'',
+        studentId:st.id, studentName:st.name, photos:[], wrongNos:nums, corrections:{}, oapOffline, oapOk,
+        offline:true, byTeacher:true, submittedAt:new Date().toLocaleString('ko-KR'), checked:true, needsRetry:false, ts:Date.now() };
+      const ref=await db.collection('submissions').add(doc); if(!cacheAdd('submissions', ref.id, doc)) await loadSubmissions();
+    }
+    showToast(nums.length?`${st.name} 틀린 번호 ${nums.length}개 기록`:`${st.name} 다 맞음`,'success');
+    dashMissOpen[a.classId]=true; rDashboard();
+  }catch(err){ showToast('저장 실패: '+err.message,'error'); }
+}
+// 🧭 수업 전 브리핑 — 그 반의 오늘 인원 · 오늘 검사할 숙제 제출 · 많이 틀린 문제.
+//   계산만 하고 아무것도 저장하지 않는다. 평일 2시·주말 10시 예약 작업도 briefText로 같은 값을 읽어 보고한다.
+//   많이 틀린 문제 = 학생들이 낸 틀린 번호(wrongNos)를 번호별로 센 것. 2명 이상 틀린 번호만 '볼 문제'로 올린다.
+function briefWrongRank(subsOfA){
+  const entered=subsOfA.filter(s=>Array.isArray(s.wrongNos));
+  const freq={}, who={};
+  entered.forEach(s=>[...new Set(s.wrongNos.map(String))].forEach(n=>{ freq[n]=(freq[n]||0)+1; (who[n]=who[n]||[]).push(s.studentName||''); }));
+  const ranked=Object.keys(freq).sort((x,y)=> freq[y]-freq[x] || (parseFloat(x)-parseFloat(y)) || (x>y?1:(x<y?-1:0)))
+    .map(n=>({ no:n, cnt:freq[n], names:who[n] }));
+  return { entered:entered.length, ranked };
+}
+function classBrief(c, day, subs){
+  const sts=getStudentsByClass(c.id);
+  const absentIds=new Set(getAbsences().filter(x=>x.date===day).map(x=>x.studentId));
+  const absent=sts.filter(st=>absentIds.has(st.id));
+  const hws=getAssignments().filter(a=>a.classId===c.id && a.dueDate===day)
+    .sort((x,y)=>(x.startDate||x.createdAt||'').localeCompare(y.startDate||y.createdAt||''))
+    .map(a=>{
+      const who=hwStudents(a), ids=new Set(who.map(st=>st.id));
+      const mine=subs.filter(s=>s.assignmentId===a.id && ids.has(s.studentId) && !s.rejected);
+      const gave=new Set(mine.map(s=>s.studentId));
+      const missing=who.filter(st=>!gave.has(st.id)).map(st=>({ name:st.name, absent:absentIds.has(st.id) }));
+      const isOap=!!((a.probStart&&a.probEnd)||a.probLabel);
+      const wr=isOap?briefWrongRank(mine):{ entered:0, ranked:[] };
+      return { a, total:who.length, submitted:gave.size, missing, isOap, entered:wr.entered,
+               top:wr.ranked.filter(r=>r.cnt>=2).slice(0,5), singles:wr.ranked.filter(r=>r.cnt<2).length };
+    });
+  return { total:sts.length, coming:sts.length-absent.length, absent:absent.map(st=>st.name), hws };
+}
+function briefHtml(b){
+  const el=s=>String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/"/g,'&quot;');
+  const row=(label,body)=>`<div style="display:flex;gap:6px;font-size:13px;padding:2px 0"><span style="min-width:62px;color:var(--text-muted);font-size:12.5px;flex-shrink:0">${label}</span><span style="flex:1">${body}</span></div>`;
+  let h=row('인원', `<b>${b.coming}명</b> 올 예정 <span style="color:var(--text-muted)">/ ${b.total}명</span>`
+    + (b.absent.length?` · <span style="color:var(--red);font-weight:700">결석 ${b.absent.length}</span> <span style="font-size:12.5px;color:var(--text-muted)">${el(b.absent.join(', '))}</span>`:''));
+  if(!b.hws.length) h+=row('숙제', '<span style="color:var(--text-muted)">오늘 검사할 숙제 없음</span>');
+  b.hws.forEach(x=>{
+    const head=b.hws.length>1?`<span style="font-size:12.5px;color:var(--text-sub)">${el(x.a.title)}</span> · `:'';
+    const miss=x.missing.length?` · 안 냄 <span style="font-size:12.5px">${x.missing.map(m=>el(m.name)+(m.absent?'<span style="color:var(--red)">(결석)</span>':'')).join(', ')}</span>`:' · <span style="color:var(--green)">모두 냄</span>';
+    h+=row('숙제', `${head}<b>${x.submitted}</b>/${x.total} 제출${miss}`);
+    let top;
+    if(!x.isOap) top='<span style="color:var(--text-muted)">사진 숙제라 틀린 번호가 없어요</span>';
+    else if(!x.entered) top='<span style="color:var(--text-muted)">틀린 번호를 낸 학생이 아직 없어요</span>';
+    else if(!x.top.length) top=`<span style="color:var(--green)">2명 이상 틀린 문제 없음</span> <span style="font-size:12.5px;color:var(--text-muted)">(${x.entered}명 기준)</span>`;
+    else top=x.top.map(r=>`<span class="chip" style="font-size:12.5px;background:var(--red-light);color:var(--red);font-weight:700" title="${el(r.names.join(', '))}">${el(r.no)}번 ${r.cnt}명</span>`).join(' ')
+      + ` <span style="font-size:12.5px;color:var(--text-muted)">(${x.entered}명 기준)</span>`;
+    h+=row('🎯 볼 문제', top);
+  });
+  return `<div style="border:1px solid var(--primary);border-radius:10px;padding:7px 10px;margin:6px 0;background:var(--surface)">
+    <div style="font-size:12.5px;font-weight:800;color:var(--primary);margin-bottom:2px">🧭 수업 전 브리핑</div>${h}</div>`;
+}
+// 예약 작업 보고용 글 (반 하나에 몇 줄)
+function briefText(c, day, subs){
+  const b=classBrief(c, day, subs||getSubmissions());
+  const L=[`[${c.name}] ${b.coming}/${b.total}명` + (b.absent.length?` · 결석 ${b.absent.join(', ')}`:'')];
+  if(!b.hws.length) L.push('  숙제: 오늘 검사할 숙제 없음');
+  b.hws.forEach(x=>{
+    L.push(`  숙제 ${x.a.title||''}: ${x.submitted}/${x.total} 제출` + (x.missing.length?` · 안 냄 ${x.missing.map(m=>m.name+(m.absent?'(결석)':'')).join(', ')}`:''));
+    if(x.isOap && x.top.length) L.push(`  볼 문제: ${x.top.map(r=>r.no+'번 '+r.cnt+'명').join(', ')} (${x.entered}명 기준)`);
+    else if(x.isOap && x.entered) L.push(`  볼 문제: 2명 이상 틀린 문제 없음 (${x.entered}명 기준)`);
+  });
+  return L.join('\n');
+}
 function todayRosterHtml(todayCls, subs){
   if(!todayCls.length) return `<div class="card" style="margin-top:16px;text-align:center;padding:24px;color:var(--text-muted)">${dashIsToday()?'오늘은 수업이 없어요 ':'이 날은 수업이 없어요 '}</div>`;
   const todayStr=dashDay();
@@ -6322,6 +6547,8 @@ function todayRosterHtml(todayCls, subs){
         <span style="font-size:13px;color:var(--text-muted)">${sts.length}명</span>
       </div>
       <div id="dcb_${c.id}" style="${folded?'display:none':''}">
+      ${briefHtml(classBrief(c, todayStr, subs))}
+      ${dashMissHtml(c)}
       <div style="background:var(--bg);border-radius:10px;padding:7px 10px;margin:6px 0">
         ${line('','오늘 진도', el(pl&&pl.content), true)}
         ${line('','지난 진도', el(plPrev&&plPrev.content))}
