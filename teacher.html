@@ -6558,7 +6558,7 @@ function todayRosterHtml(todayCls, subs){
       ${briefHtml(classBrief(c, todayStr, subs))}
       ${dashMissHtml(c)}
       <div style="background:var(--bg);border-radius:10px;padding:7px 10px;margin:6px 0">
-        ${line('','오늘 진도', el(pl&&pl.content), true)}
+        ${line('','오늘 진도', el(planDayText(c, pl&&pl.content, todayStr)), true)}
         ${line('','지난 진도', el(plPrev&&plPrev.content))}
         ${line('','검사 숙제', asgnDetail(a), true)}
         ${(a && subs.some(s=>s.assignmentId===a.id && Array.isArray(s.photos) && s.photos.length))?`<div style="padding:2px 0 4px 68px"><button class="btn btn-outline btn-sm" style="padding:2px 9px;font-size:12.5px" onclick="openHwGallery('${a.id}')">사진 한눈에 · ${subs.filter(s=>s.assignmentId===a.id && Array.isArray(s.photos) && s.photos.length).length}명</button></div>`:''}
@@ -6574,7 +6574,7 @@ function todayRosterHtml(todayCls, subs){
           <span style="font-size:12.5px;color:var(--text-muted)">지난 수업${prevCD?`(${prevCD.slice(5)})`:''}: <b style="color:${testedPrev?'var(--green)':'var(--text-muted)'}">${prevCD?(testedPrev?'봄':'안 봄'):'-'}</b></span>
         </div>
       </div>
-      ${(function(){ const plan=curPlan(c.id, mondayOf(todayStr)); const planTxt=String((plan&&plan.content)||'').trim(); const logged=String((progOf(c.id,todayStr)||{}).content||'').trim(); return `
+      ${(function(){ const plan=curPlan(c.id, mondayOf(todayStr)); const planTxt=planDayText(c, plan&&plan.content, todayStr); const logged=String((progOf(c.id,todayStr)||{}).content||'').trim(); return `
       <div style="display:flex;gap:6px;align-items:center;margin-bottom:5px">
         <span style="font-size:12.5px;color:${logged?'var(--green)':'var(--primary)'};font-weight:800;flex-shrink:0;min-width:74px">${logged?'나간 진도 ✓':'나간 진도'}</span>
         <input class="form-input" value="${esc(logged)}" placeholder="${planTxt?esc('계획: '+planTxt):'오늘 나간 진도 — 진도표에 그대로 떠요'}" style="flex:1;padding:4px 8px;font-size:13px;${logged?'':'border-color:var(--primary)'}" onchange="doSaveClassProg('${c.id}',this.value)">
@@ -7030,7 +7030,7 @@ async function doSaveClassProg(classId, val){
 // 이번 주 계획을 그대로 오늘 일지로 (대부분은 계획대로 나가니까)
 async function doProgFromPlan(classId){
   const plan=curPlan(classId, mondayOf(dashDay()));
-  const txt=String((plan&&plan.content)||'').trim();
+  const txt=planDayText(CLASSES.find(x=>x.id===classId), plan&&plan.content, dashDay());
   if(!txt){ showToast('이번 주 진도표에 적힌 계획이 없어요','warning'); return; }
   await doSaveClassProg(classId, txt);
   rDashboard();
@@ -9217,6 +9217,29 @@ function mondayOf(dateStr){ const n=dateStr?new Date(dateStr+'T00:00:00'):new Da
 function addDays(dateStr,k){ const n=new Date(dateStr+'T00:00:00'); n.setDate(n.getDate()+k); return `${n.getFullYear()}-${cPad(n.getMonth()+1)}-${cPad(n.getDate())}`; }
 function mdLabel(d){ const p=(d||'').split('-'); return p.length===3?`${+p[1]}/${+p[2]}`:d; }
 function curPlan(classId, weekStart){ return CURRICULUM_CACHE.find(c=>c.classId===classId && c.weekStart===weekStart); }
+// 📅 주 2회 이상 반(A3 수·금 등) — 한 주 계획 글 "수 … / 금 …"을 요일별로 나눠 본다(저장은 그대로 한 칸 → 대시보드·학생 화면 호환)
+function planSplit(c, content){
+  const days=clsDays(c), out={}; days.forEach(d=>out[d]='');
+  if(!days.length) return out;
+  const loose=[];
+  String(content||'').split(/\s+\/\s+/).map(x=>x.trim()).filter(Boolean).forEach(seg=>{
+    const m=seg.match(/^([월화수목금토일])\s+([\s\S]*)$/); const d=m&&days.find(k=>WD_LABEL[k]===m[1]);
+    if(d) out[d]=out[d]?out[d]+' / '+m[2]:m[2]; else loose.push(seg); });
+  if(loose.length) out[days[0]]=loose.join(' / ')+(out[days[0]]?' / '+out[days[0]]:'');
+  return out;
+}
+function planJoin(c, parts){ return clsDays(c).filter(d=>String(parts[d]||'').trim()).map(d=>WD_LABEL[d]+' '+String(parts[d]).trim()).join(' / '); }
+// 그날(dateStr) 요일 몫만 — 요일이 하나뿐이거나 그 요일 몫이 비어 있으면 주 계획 전체
+function planDayText(c, content, dateStr){
+  const txt=String(content||'').trim(); if(!c || clsDays(c).length<2 || !txt) return txt;
+  const key=['sun','mon','tue','wed','thu','fri','sat'][new Date(dateStr+'T00:00:00').getDay()];
+  const part=String(planSplit(c, txt)[key]||'').trim(); return part||txt;
+}
+async function doSaveCurrCellDay(classId, weekStart, day, val){
+  const c=CLASSES.find(x=>x.id===classId); const p=curPlan(classId, weekStart);
+  const parts=planSplit(c, p&&p.content); parts[day]=String(val||'').trim();
+  await doSaveCurrCell(classId, weekStart, planJoin(c, parts));
+}
 function progOf(classId, date){ return PROGLOG_CACHE.find(p=>p.classId===classId && p.date===date); }
 let CURR_TERM={startDate:'', weeks:13};   // 진도표 학기: 시작일(월요일)·주 수
 async function loadCurrTerm(){ try{ const d=await db.collection('settings').doc('curriculumTerm').get(); if(d.exists){ const x=d.data(); CURR_TERM={startDate:x.startDate||'', weeks:x.weeks||13}; } }catch(e){} }
@@ -9352,6 +9375,9 @@ function rCurriculum(){
   const allClasses=CLASSES.slice().sort((a,b)=> wdOf(a)-wdOf(b) || (a.slot||'').localeCompare(b.slot||'') || (a.order||0)-(b.order||0) || ((a.name||'')>(b.name||'')?1:-1));   // 요일순(적기 편하게)
   const showIds=getCurrCols();
   const classes=allClasses.filter(c=>showIds.includes(c.id));
+  // 주 2회 이상 반은 요일마다 한 열(A3 → 수 / 금). 요일 하나인 반은 그대로 한 열.
+  const cols=[]; classes.forEach(c=>{ const ds=clsDays(c); if(ds.length>1) ds.forEach(d=>cols.push({c,day:d})); else cols.push({c,day:''}); });
+  const DKEY=['sun','mon','tue','wed','thu','fri','sat'];
   let body='';
   for(let i=0;i<weeks;i++){ const ws=addDays(start,i*7), we=addDays(ws,6), cur=ws===thisMon;
     // 📕 이 주에 시험기간이 걸치는 학교들 (진도 계획 세울 때 바로 보이게)
@@ -9362,7 +9388,7 @@ function rCurriculum(){
       <td style="white-space:nowrap;font-size:12.5px;color:var(--text-muted);background:${cur?'#E7EAFE':(exW.length?'#FEE2E2':'var(--bg)')}">${mdLabel(ws)}~${mdLabel(we)}
         ${exW.length?`<div title="${exW.join(', ')} 시험기간" style="font-size:11.5px;font-weight:800;color:#B91C1C;margin-top:2px">📕 시험 ${exW.slice(0,3).join('·')}${exW.length>3?` +${exW.length-3}`:''}</div>`:''}
         ${holW.length?`<div style="font-size:11.5px;font-weight:700;color:#EA580C;margin-top:1px">🇰🇷 ${holW.map(x=>mdLabel(x.d)+' '+x.n).join(', ')}</div>`:''}</td>
-      ${classes.map((c,ci)=>{ const p=curPlan(c.id,ws); const logs=progLogsOfWeek(c.id,ws); return `<td style="padding:1px;vertical-align:top;${cur?'background:#F3F5FF':''}"><input value="${esc(p?.content||'')}" data-r="${i}" data-c="${ci}" onchange="doSaveCurrCell('${c.id}','${ws}',this.value)" onkeydown="currCellKey(event,this)" placeholder="-" style="width:100%;min-width:150px;border:1px solid transparent;border-radius:6px;padding:6px 7px;font-size:13px;background:transparent" onfocus="this.style.borderColor='var(--primary)'" onblur="this.style.borderColor='transparent'">${logs.length?`<div style="padding:2px 5px 3px;font-size:12px;line-height:1.45;color:#047857">${logs.map(l=>`<div title="${esc(l.comment||'')}">✓ ${mdLabel(l.date)} ${(String(l.content||'').trim()?String(l.content).replace(/</g,'&lt;'):'<span style="color:var(--text-muted)">(메모만)</span>')}</div>`).join('')}</div>`:''}</td>`; }).join('')}
+      ${cols.map(({c,day},ci)=>{ const p=curPlan(c.id,ws); const logs=progLogsOfWeek(c.id,ws).filter(l=>!day||DKEY[new Date(l.date+'T00:00:00').getDay()]===day); const val=day?planSplit(c,p&&p.content)[day]:(p?.content||''); return `<td style="padding:1px;vertical-align:top;${cur?'background:#F3F5FF':''}${day&&day!==clsDays(c)[0]?';border-left:1px dashed var(--border)':''}"><input value="${esc(val||'')}" data-r="${i}" data-c="${ci}" onchange="${day?`doSaveCurrCellDay('${c.id}','${ws}','${day}',this.value)`:`doSaveCurrCell('${c.id}','${ws}',this.value)`}" onkeydown="currCellKey(event,this)" placeholder="-" style="width:100%;min-width:150px;border:1px solid transparent;border-radius:6px;padding:6px 7px;font-size:13px;background:transparent" onfocus="this.style.borderColor='var(--primary)'" onblur="this.style.borderColor='transparent'">${logs.length?`<div style="padding:2px 5px 3px;font-size:12px;line-height:1.45;color:#047857">${logs.map(l=>`<div title="${esc(l.comment||'')}">✓ ${mdLabel(l.date)} ${(String(l.content||'').trim()?String(l.content).replace(/</g,'&lt;'):'<span style="color:var(--text-muted)">(메모만)</span>')}</div>`).join('')}</div>`:''}</td>`; }).join('')}
     </tr>`;
   }
   document.getElementById('curriculumContent').innerHTML=`
@@ -9383,7 +9409,7 @@ function rCurriculum(){
         <thead><tr>
           <th style="background:var(--bg);position:sticky;left:0;z-index:2">주차</th>
           <th style="background:var(--bg)">날짜</th>
-          ${classes.map(c=>`<th style="white-space:nowrap;min-width:150px;text-align:left;padding:6px 8px;${isClassActive(c)?'':'opacity:.7'}">${(c.name||'').replace(/</g,'&lt;')} <span style="font-size:10.5px;color:var(--text-muted);font-weight:400">${classIsHomeroom(c)?'담임':'부담임'}</span>${isClassActive(c)?'':' <span class="badge b-gray" style="font-size:10.5px">끝난 수업</span>'}${c.subject?`<div style="font-size:11.5px;color:var(--text-muted);font-weight:400">${(c.subject||'').replace(/</g,'&lt;')}</div>`:''}<div style="font-size:11.5px;color:var(--primary);font-weight:600">${clsDayLabel(c)||'요일 미정'}${c.slot?' '+c.slot:''}${(c.startTime&&c.endTime)?` ${c.startTime}~${c.endTime}`:''}</div></th>`).join('')}
+          ${cols.map(({c,day})=>`<th style="white-space:nowrap;min-width:150px;text-align:left;padding:6px 8px;${isClassActive(c)?'':'opacity:.7'}">${(c.name||'').replace(/</g,'&lt;')}${day?` <span style="display:inline-block;background:var(--primary);color:#fff;border-radius:6px;padding:0 6px;font-size:12px;font-weight:800">${WD_LABEL[day]}</span>`:''} <span style="font-size:10.5px;color:var(--text-muted);font-weight:400">${classIsHomeroom(c)?'담임':'부담임'}</span>${isClassActive(c)?'':' <span class="badge b-gray" style="font-size:10.5px">끝난 수업</span>'}${c.subject?`<div style="font-size:11.5px;color:var(--text-muted);font-weight:400">${(c.subject||'').replace(/</g,'&lt;')}</div>`:''}<div style="font-size:11.5px;color:var(--primary);font-weight:600">${day?WD_LABEL[day]+'요일':(clsDayLabel(c)||'요일 미정')}${c.slot?' '+c.slot:''}${(c.startTime&&c.endTime)?` ${c.startTime}~${c.endTime}`:''}</div></th>`).join('')}
         </tr></thead>
         <tbody>${body}</tbody>
       </table></div>

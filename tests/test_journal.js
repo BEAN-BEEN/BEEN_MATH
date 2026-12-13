@@ -140,7 +140,7 @@ okA('계획이 없으면 아무것도 저장하지 않는다', async () => {
 console.log('\n진도표에 뜬다');
 ok('진도표 칸 아래에 실제 진도가 붙는다', () => {
   const html = fs.readFileSync(path.join(ROOT, 'teacher.html'), 'utf8');
-  assert.ok(html.indexOf('const logs=progLogsOfWeek(c.id,ws);') >= 0, '진도표가 일지를 안 읽음');
+  assert.ok(html.indexOf('const logs=progLogsOfWeek(c.id,ws)') >= 0, '진도표가 일지를 안 읽음');
   assert.ok(html.indexOf('✓ ${mdLabel(l.date)}') >= 0, '진도표에 일지가 안 그려짐');
 });
 ok('대시보드 칸이 거짓말을 안 한다', () => {
