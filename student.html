@@ -397,7 +397,8 @@
 <header class="mobile-header">
   <h1><img src="icon.svg" alt="" style="height:24px;vertical-align:-6px;border-radius:6px;margin-right:5px">BEEN MATH</h1>
   <span id="mPageTitle">홈</span>
-  <button type="button" onclick="toggleLook()" aria-label="화면 꾸미기" style="border:none;background:transparent;font-size:19px;cursor:pointer;padding:4px 6px">🎨</button>
+  <button type="button" onclick="navigate('alerts')" aria-label="알림" style="position:relative;border:none;background:transparent;font-size:19px;cursor:pointer;padding:4px 6px;margin-left:auto">🔔<span id="bellBadgeM" style="display:none;position:absolute;top:0;right:-2px;min-width:16px;padding:0 4px;border-radius:8px;background:var(--red,#EF4444);color:#fff;font-size:10px;font-weight:700;line-height:16px;text-align:center"></span></button>
+<button type="button" onclick="toggleLook()" aria-label="화면 꾸미기" style="border:none;background:transparent;font-size:19px;cursor:pointer;padding:4px 6px">🎨</button>
 </header>
 <div class="look-pop" id="lookPop" style="display:none">
   <div style="display:flex;align-items:center;margin-bottom:8px"><strong style="font-size:14px">화면 꾸미기</strong><button type="button" onclick="toggleLook()" style="margin-left:auto;border:none;background:transparent;font-size:16px;cursor:pointer;color:var(--text-muted)">✕</button></div>
@@ -439,6 +440,15 @@
           <div class="skel" style="height:150px"></div><div class="skel" style="height:150px"></div><div class="skel" style="height:150px"></div>
         </div>
       </div>
+    </div>
+
+    <!-- 알림 -->
+    <div class="section" id="sec-alerts">
+      <div class="page-header">
+        <div class="page-title">알림</div>
+        <div class="page-subtitle">숙제·점수·영상 소식을 한곳에서 확인해요</div>
+      </div>
+      <div class="content-area" id="alertsContent"></div>
     </div>
 
     <!-- 숙제 -->
@@ -1413,6 +1423,7 @@ async function submitConsultation(data) {
 // ================================================================
 const _svg=p=>`<svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${p}</svg>`;
 const ICONS={
+  alerts:_svg('<path d="M18 8a6 6 0 00-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.7 21a2 2 0 01-3.4 0"/>'),
   home:_svg('<path d="M3 11l9-8 9 8"/><path d="M5 10v10a1 1 0 001 1h3v-6h6v6h3a1 1 0 001-1V10"/>'),
   homework:_svg('<path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"/><path d="M14 2v6h6"/><path d="M9 13h6M9 17h4"/>'),
   wrong:_svg('<circle cx="12" cy="12" r="9"/><path d="M15 9l-6 6M9 9l6 6"/>'),
@@ -1432,6 +1443,7 @@ const ICONS={
 // 사이드바 — 그룹으로 묶어서 찾기 쉽게 (sec: 그룹 제목)
 const NAV_ITEMS = [
   { id:'home',         label:'홈' },
+  { id:'alerts',       label:'알림' },
   { sec:'📚 학습' },
   { id:'homework',     label:'숙제' },
   { id:'wrong',        label:'오답' },
@@ -1449,7 +1461,7 @@ const NAV_ITEMS = [
   { id:'school',       label:'급식 · 학사일정' }
 ];
 const PAGE_TITLES = {
-  home:'홈', homework:'숙제', wrong:'오답', review:'복습', grades:'성적', school:'우리 학교', curriculum:'진도표', report:'학습 리포트',
+  home:'홈', alerts:'알림', homework:'숙제', wrong:'오답', review:'복습', grades:'성적', school:'우리 학교', curriculum:'진도표', report:'학습 리포트',
   videos:'수업 영상', materials:'자료실', schedule:'시간표', teacher:'혜빈쌤'
 };
 let currentSection = 'home';
@@ -1489,7 +1501,7 @@ function navigate(sec) {
   window.scrollTo(0,0);
 }
 function renderSection(s) {
-  const map = { home:renderHome, homework:renderHomework, wrong:renderWrong, review:renderReview, grades:renderGrades, school:renderSchool, curriculum:renderCurriculum, report:renderReport, videos:renderVideos, materials:renderMaterials, schedule:renderSchedule, teacher:renderTeacher };
+  const map = { home:renderHome, alerts:renderAlerts, homework:renderHomework, wrong:renderWrong, review:renderReview, grades:renderGrades, school:renderSchool, curriculum:renderCurriculum, report:renderReport, videos:renderVideos, materials:renderMaterials, schedule:renderSchedule, teacher:renderTeacher };
   map[s]?.();
 }
 
@@ -2965,10 +2977,7 @@ function reportCardHtml(){
       <div style="flex:1;background:#EEF2FF;border-radius:10px;padding:10px"><div style="font-size:22px;font-weight:800;color:#5B6CF5">${r.homeworkRate}%</div><div style="font-size:11px;color:#666">숙제 제출률</div></div>
       <div style="flex:1;background:#ECFDF5;border-radius:10px;padding:10px"><div style="font-size:22px;font-weight:800;color:#10B981">${r.attendanceRate}%</div><div style="font-size:11px;color:#666">출석률</div></div>
     </div>
-    ${examRows.length?`<div style="font-size:13px;font-weight:700;margin:10px 0 4px">📋 시험 성적</div>
-    <table style="width:100%;border-collapse:collapse;font-size:13px"><tbody>${examRows.map(e=>row(e.title,e.date,e.score,e.max)).join('')}</tbody></table>`:''}
-    ${mocks.length?`<div style="font-size:13px;font-weight:700;margin:14px 0 4px">📝 모의고사</div>
-    <table style="width:100%;border-collapse:collapse;font-size:13px"><tbody>${mocks.map(m=>row(m.title,m.date,m.score,m.max)).join('')}</tbody></table>`:''}
+    ${gradeTrioHtml(true)}
     ${weak.length?`<div style="font-size:13px;font-weight:700;margin:14px 0 4px">🎯 보완할 능력</div><div style="font-size:13px;color:#7C2D12;background:#FFF7ED;border-radius:8px;padding:8px 12px">${weak.join(', ')}</div>`:''}
     ${(r.teacherComment&&r.teacherComment.indexOf('아직')<0)?`<div style="font-size:13px;font-weight:700;margin:14px 0 4px">💬 선생님 총평</div><div style="font-size:13px;color:#065F46;background:#ECFDF5;border-radius:8px;padding:8px 12px;line-height:1.6">${r.teacherComment}</div>`:''}
     ${(!examRows.length&&!mocks.length)?'<div style="text-align:center;color:#888;padding:20px">아직 등록된 시험 성적이 없어요.</div>':''}
@@ -3002,6 +3011,7 @@ function renderGrades() {
   const scored = exams.filter(e=>e.status==='scored');
   let html='';
   html += `<div style="display:flex;justify-content:flex-end;margin-bottom:10px"><button class="btn btn-primary btn-sm" onclick="openReportCard()">📄 성적표 (부모님께 보여주기)</button></div>`;
+  html += gradesGlanceHtml();   // 📊 성적 한눈에 — Daily Test·내신·모의 요약 + 모든 기록
   if (pendSub.length) {
     html += `<div class="sec-label" style="color:var(--orange)">📋 답안지 제출할 시험</div>`;
     html += pendSub.map(e=>`
@@ -4005,6 +4015,148 @@ async function enablePush(){
   }catch(e){ showToast('알림 설정 실패: '+e.message,'error'); }
 }
 
+// ================================================================
+// 🔔 알림 모아보기 — 이미 받아 둔 자료(숙제·제출·시험·영상·내신·공지)로 만든다.
+//   따로 저장하거나 더 읽지 않는다(읽기 비용 0). 읽음 표시는 이 기기에만(localStorage).
+//   처음 여는 기기는 7일보다 오래된 알림을 읽은 것으로 친다(안 읽음 숫자가 수십 개로 시작하지 않게).
+// ================================================================
+const ALERT_DAYS=45;
+const ALERT_HW_WORD={'0':'안 함','20':'조금','50':'반만','90':'거의','100':'다 함'};
+const ALERT_KIND={ hw:['숙제','var(--primary)'], ok:['확인','var(--green,#10B981)'], warn:['다시','var(--red,#EF4444)'], score:['점수','var(--primary)'], video:['영상','var(--text-muted)'], notice:['공지','var(--text-muted)'] };
+function alertEsc(s){ return String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])); }
+function alertDayOf(v){
+  if(v==null||v==='') return '';
+  if(typeof v==='number'){ const d=new Date(v); const p=x=>String(x).padStart(2,'0'); return d.getFullYear()+'-'+p(d.getMonth()+1)+'-'+p(d.getDate()); }
+  const s=String(v).slice(0,10); return /^[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(s)?s:'';
+}
+function alertMd(d){ d=alertDayOf(d); return d?((+d.slice(5,7))+'/'+(+d.slice(8,10))):''; }
+function alertDaysAgo(n){ const d=new Date(bmToday()+'T00:00:00'); d.setDate(d.getDate()-n); return alertDayOf(d.getTime()); }
+function alertItems(){
+  const out=[], today=bmToday(), cut=alertDaysAgo(ALERT_DAYS);
+  const add=(key,date,kind,title,sub,go)=>{ date=alertDayOf(date); if(!date||date<cut||date>today) return; out.push({key,date,kind,title,sub:sub||'',go}); };
+  let asns=[]; try{ asns=getAssignments(); }catch(e){}
+  asns.forEach(a=>{
+    add('hw:'+a.id, a.startDate||a.createdAt, 'hw', '새 숙제', (a.title||'')+(a.dueDate?' · '+alertMd(a.dueDate)+'까지':''), 'homework');
+    if(a.status==='rejected') add('rj:'+a.id, a.dueDate||a.startDate, 'warn', '숙제를 다시 내 주세요', a.title||'', 'homework');
+    else if(a.evalPct!=null && a.evalPct!=='') add('ev:'+a.id, a.dueDate||a.startDate, 'ok', '숙제 확인 완료', (a.title||'')+(ALERT_HW_WORD[String(a.evalPct)]?' · '+ALERT_HW_WORD[String(a.evalPct)]:''), 'homework');
+  });
+  let ex=[]; try{ ex=getExams(); }catch(e){}
+  ex.filter(e=>e.status==='scored' && e.score!=null).forEach(e=>add('ex:'+e.id, e.date, 'score', '시험 점수가 나왔어요', (e.title||'시험')+' · '+e.score+(e.maxScore&&+e.maxScore!==100?'/'+e.maxScore:'')+'점', 'grades'));
+  (S_NAESIN||[]).filter(n=>String(n.score||'').trim()).forEach(n=>add('n:'+n.id+':'+(n.ts||''), n.ts||n.createdAt, 'score', '내신 점수가 기록됐어요', (n.subject||'')+' '+(n.term||'')+' · '+n.score+(n.grade?' · '+n.grade+'등급':''), 'grades'));
+  (VIDEOS||[]).forEach(v=>add('v:'+v.id, v.date, 'video', '수업 영상이 올라왔어요', v.title||'', 'videos'));
+  (S_NOTICES||[]).forEach(n=>add('nt:'+n.id, n.ts||n.date, 'notice', '공지', n.text||'', 'home'));
+  const rank={warn:0,score:1,ok:2,hw:3,video:4,notice:5};
+  return out.sort((a,b)=>b.date.localeCompare(a.date)||(rank[a.kind]-rank[b.kind])).slice(0,60);
+}
+function alertSeenKey(){ return 'bm_alertSeen_'+((typeof STUDENT!=='undefined'&&STUDENT&&STUDENT.id)||''); }
+function alertSeenKeys(items){
+  let o=null; try{ o=JSON.parse(localStorage.getItem(alertSeenKey())||'null'); }catch(e){}
+  if(!o||!Array.isArray(o.keys)){
+    const c=alertDaysAgo(7); const keys=(items||[]).filter(x=>x.date<c).map(x=>x.key);
+    try{ localStorage.setItem(alertSeenKey(), JSON.stringify({keys})); }catch(e){}
+    return new Set(keys);
+  }
+  return new Set(o.keys);
+}
+function alertMarkAllSeen(items){
+  const keys=[...new Set([...(items||[]).map(x=>x.key), ...alertSeenKeys(items)])].slice(0,500);
+  try{ localStorage.setItem(alertSeenKey(), JSON.stringify({keys})); }catch(e){}
+}
+function alertUnreadCount(){ try{ const it=alertItems(); const seen=alertSeenKeys(it); return it.filter(x=>!seen.has(x.key)).length; }catch(e){ return 0; } }
+function updateAlertBadge(){
+  const n=alertUnreadCount(), txt=n>99?'99+':String(n);
+  const m=document.getElementById('bellBadgeM');
+  if(m){ m.textContent=txt; m.style.display=n?'inline-block':'none'; }
+  const nav=document.querySelector('.nav-item[data-sec="alerts"]');
+  if(nav){ let b=nav.querySelector('.nav-badge');
+    if(!b){ b=document.createElement('span'); b.className='nav-badge'; b.style.cssText='margin-left:auto;min-width:18px;padding:1px 6px;border-radius:9px;background:var(--red,#EF4444);color:#fff;font-size:11px;font-weight:700;text-align:center'; nav.appendChild(b); }
+    b.textContent=txt; b.style.display=n?'inline-block':'none'; }
+}
+function renderAlerts(){
+  const el=document.getElementById('alertsContent'); if(!el) return;
+  const items=alertItems(), seen=alertSeenKeys(items);
+  if(!items.length){ el.innerHTML='<div class="card" style="text-align:center;padding:28px;color:var(--text-muted)">최근 '+ALERT_DAYS+'일 동안 새 알림이 없어요</div>'; updateAlertBadge(); return; }
+  let last='', rows='';
+  items.forEach(x=>{
+    const k=ALERT_KIND[x.kind]||['알림','var(--text-muted)'], unread=!seen.has(x.key);
+    const day=x.date===bmToday()?'오늘':alertMd(x.date);
+    if(day!==last){ rows+=`<div style="padding:10px 14px 4px;font-size:12px;font-weight:700;color:var(--text-muted)">${day}</div>`; last=day; }
+    rows+=`<div onclick="navigate('${x.go}')" style="display:flex;gap:10px;align-items:flex-start;padding:10px 14px;border-top:1px solid var(--border);cursor:pointer;${unread?'background:var(--primary-light)':''}">
+      <span style="flex:none;font-size:11px;font-weight:700;color:${k[1]};border:1px solid currentColor;border-radius:6px;padding:1px 6px;margin-top:2px">${k[0]}</span>
+      <div style="flex:1;min-width:0"><div style="font-size:14px;font-weight:${unread?700:500}">${alertEsc(x.title)}</div>${x.sub?`<div style="font-size:13px;color:var(--text-sub);overflow-wrap:anywhere">${alertEsc(x.sub)}</div>`:''}</div>
+      ${unread?'<span style="flex:none;width:8px;height:8px;border-radius:50%;background:var(--red,#EF4444);margin-top:7px"></span>':''}
+    </div>`;
+  });
+  el.innerHTML=`<div class="card" style="padding:0;overflow:hidden">${rows}</div>
+    <div style="font-size:12px;color:var(--text-muted);margin-top:8px">최근 ${ALERT_DAYS}일 알림이에요. 누르면 그 화면으로 가요.</div>`;
+  alertMarkAllSeen(items);
+  updateAlertBadge();
+}
+
+// ================================================================
+// 📊 성적 한눈에 — 성적 화면 맨 위. Daily Test(학원 시험)·내신·모의고사를 한 번에 + 모든 기록 최신순.
+//   새로 읽는 자료 없음: getExams()·S_NAESIN·S_MOCKSUBS·숙제·결석을 그대로 쓴다.
+// ================================================================
+function glanceNum(s){ const m=String(s==null?'':s).match(/-?[0-9]+([.][0-9]+)?/); return m?parseFloat(m[0]):null; }
+function gradesGlanceHtml(){
+  const ex=getExams().filter(e=>e.status==='scored' && e.score!=null).sort((a,b)=>String(b.date||'').localeCompare(String(a.date||'')));
+  const daily=ex.filter(e=>/데일리|daily/i.test(String(e.kind||'')+' '+String(e.title||'')));
+  const exUse=daily.length?daily:ex, exLabel=daily.length?'Daily Test':'학원 시험';
+  const pctOf=e=>{ const m=+e.maxScore||100; return Math.round((+e.score)/m*100); };
+  const naesin=(S_NAESIN||[]).filter(n=>glanceNum(n.score)!=null).sort((a,b)=>(b.ts||0)-(a.ts||0));
+  const mocks=(S_MOCKSUBS||[]).map(s=>{ const m=(S_MOCKEXAMS||[]).find(x=>x.id===s.mockId)||{}; return {title:m.title||s.mockTitle||'모의고사', date:m.date||'', score:s.score, max:s.maxScore||m.maxScore||100, grade:String(s.grade||'').trim()}; })
+    .filter(x=>x.score!=null).sort((a,b)=>String(b.date).localeCompare(String(a.date)));
+  if(!exUse.length && !naesin.length && !mocks.length) return '';
+  const rows=[];
+  ex.forEach(e=>rows.push({date:alertDayOf(e.date), label:e.title||'학원 시험', val:`${e.score}${+e.maxScore&&+e.maxScore!==100?'/'+e.maxScore:''}점`}));
+  naesin.forEach(n=>rows.push({date:alertDayOf(n.ts||n.createdAt), label:`내신 ${n.term||''} · ${n.subject||''}`, val:`${n.score}${n.grade?' · '+n.grade+'등급':''}`}));
+  mocks.forEach(m=>rows.push({date:alertDayOf(m.date), label:m.title, val:`${m.score}점${m.grade?' · '+m.grade+'등급':''}`}));
+  rows.sort((a,b)=>String(b.date).localeCompare(String(a.date)));
+  const row=r=>`<div style="display:flex;gap:10px;padding:8px 14px;border-top:1px solid var(--border);font-size:13.5px"><span style="width:44px;flex:none;color:var(--text-muted)">${alertMd(r.date)||'-'}</span><span style="flex:1;min-width:0;overflow-wrap:anywhere">${alertEsc(r.label)}</span><strong style="flex:none">${alertEsc(r.val)}</strong></div>`;
+  let seasonLine='';
+  try{
+    const se=studentSelSeason(), today=bmToday();
+    const done=getAssignments().filter(a=>a.dueDate && a.dueDate<=today && asnInSeasonS(a,se));
+    const avg=done.length?Math.round(done.reduce((s,a)=>s+asnCompletion(a),0)/done.length):null;
+    const abs=(S_ABSENCES||[]).filter(a=>inSeasonDateS(a.date,se)).length;
+    if(avg!=null) seasonLine=`<div style="display:flex;gap:10px;padding:9px 14px;border-top:1px solid var(--border);font-size:13px;color:var(--text-sub);background:var(--bg)"><span style="flex:1">${se&&se.name?alertEsc(se.name):'이번 시즌'} · 숙제 완성도 · 결석</span><strong>${avg}% · ${abs}회</strong></div>`;
+  }catch(e){}
+  return `<div style="margin-bottom:16px">
+    ${gradeTrioHtml(false)}
+    <div class="card" style="padding:0;overflow:hidden;margin-top:10px">
+      ${seasonLine}
+      <details><summary style="padding:9px 14px;${seasonLine?'border-top:1px solid var(--border);':''}font-size:13px;color:var(--primary);cursor:pointer">모든 기록 보기 (${rows.length}개 · 최신순)</summary>${rows.map(row).join('')}</details>
+    </div></div>`;
+}
+// 📈 그래프 세 개 — Daily Test 결과 · 내신 추이 · 모의고사 추이. 성적 화면(print=false)과 성적표(print=true)가 같이 쓴다.
+//   점은 100점 기준 비율로 찍고, 점 위 글자는 실제 점수(만점이 100이 아니면 '2/3')와 등급.
+function gradeTrioHtml(print){
+  const ex=getExams().filter(e=>e.status==='scored' && e.score!=null).sort((a,b)=>String(a.date||'').localeCompare(String(b.date||'')));
+  const daily=ex.filter(e=>/데일리|daily/i.test(String(e.kind||'')+' '+String(e.title||'')));
+  const exUse=(daily.length?daily:ex).slice(-8), exLabel=daily.length?'Daily Test 결과':'학원 시험 결과';
+  const pctOf=e=>{ const m=+e.maxScore||100; return Math.round((+e.score)/m*100); };
+  const rawOf=e=> +e.maxScore&&+e.maxScore!==100 ? e.score+'/'+e.maxScore : String(e.score);
+  const naesin=(S_NAESIN||[]).filter(n=>glanceNum(n.score)!=null).sort((a,b)=>(b.ts||0)-(a.ts||0));
+  const tl=naesinTimeline(S_NAESIN||[]).slice(-8);
+  const mocks=(S_MOCKSUBS||[]).map(s=>{ const m=(S_MOCKEXAMS||[]).find(x=>x.id===s.mockId)||{}; return {title:m.title||s.mockTitle||'모의고사', date:m.date||'', score:s.score, max:s.maxScore||m.maxScore||100, grade:String(s.grade||'').trim()}; })
+    .filter(x=>x.score!=null).sort((a,b)=>String(a.date).localeCompare(String(b.date))).slice(-8);
+  const C={d:'#5B6CF5', n:'#10B981', m:'#F59E0B'};
+  let dSub='', nSub='', mSub='';
+  if(exUse.length){ const avg=Math.round(exUse.reduce((s,x)=>s+pctOf(x),0)/exUse.length); dSub=`최근 ${rawOf(exUse[exUse.length-1])}점 · 평균 ${avg}%`; }
+  if(naesin.length){ const n=naesin[0], o=(S_NAESIN||[]).find(x=>x.subject===n.subject && x.term==='중간' && n.term==='기말');
+    const d=o&&glanceNum(o.score)!=null?+(glanceNum(n.score)-glanceNum(o.score)).toFixed(1):null;
+    nSub=`${alertEsc(n.subject||'')} ${alertEsc(n.term||'')} ${alertEsc(n.score)}${n.grade?' · '+alertEsc(n.grade)+'등급':''}`+(d==null?'':(d>0?` <b style="color:#10B981">▲${d}</b>`:d<0?` <b style="color:#EF4444">▼${Math.abs(d)}</b>`:'')); }
+  if(mocks.length){ const m=mocks[mocks.length-1]; mSub=`${alertEsc(m.title)} ${m.score}점${m.grade?' · '+alertEsc(m.grade)+'등급':''}`; }
+  const dChart=exUse.length?gradeLineChartT(exUse.map(e=>alertMd(e.date)||'시험'),[{name:'D',color:C.d,pts:exUse.map(e=>({v:pctOf(e),main:rawOf(e),sub:''}))}],100):'';
+  const nChart=tl.length?gradeLineChartT(tl.map(p=>p.label),[{name:'N',color:C.n,pts:tl.map(p=>({v:p.v,main:p.score,sub:p.grade?p.grade+'등급':''}))}],100):'';
+  const mChart=mocks.length?gradeLineChartT(mocks.map(m=>m.date?(+m.date.slice(5,7))+'월':(m.title||'').replace('모의고사','').trim()),[{name:'M',color:C.m,pts:mocks.map(m=>({v:Math.round(m.score/(m.max||100)*100),main:m.score,sub:m.grade?m.grade+'등급':''}))}],100):'';
+  const box=(title,sub,chart,col)=>`<div style="border:1px solid ${print?'#E2E8F0':'var(--border)'};border-radius:12px;padding:10px 12px 4px;background:${print?'#fff':'var(--surface)'};min-width:0;break-inside:avoid">
+    <div style="display:flex;align-items:baseline;gap:8px;flex-wrap:wrap"><span style="font-size:14px;font-weight:800;color:${col}">${title}</span><span style="margin-left:auto;font-size:12px;color:${print?'#64748B':'var(--text-muted)'}">${sub}</span></div>
+    ${chart||`<div style="padding:22px 0;text-align:center;font-size:12.5px;color:#94A3B8">아직 기록이 없어요</div>`}</div>`;
+  return `<div style="display:grid;grid-template-columns:${print?'1fr':'repeat(auto-fit,minmax(260px,1fr))'};gap:10px;${print?'margin-top:12px':''}">
+    ${box(exLabel,dSub,dChart,C.d)}${box('내신 추이',nSub,nChart,C.n)}${box('모의고사 추이',mSub,mChart,C.m)}</div>`;
+}
+
 // 로그아웃 — Firebase 로그아웃 + 세션 지우고 로그인 페이지로
 function logout(){
   if(!confirm('로그아웃 할까요?'))return;
@@ -4025,6 +4177,7 @@ async function init(){
   try{ await loadStudentData(()=>{ painted=true; renderHome(); }); }
   catch(e){ showToast('데이터를 불러오지 못했어요: '+e.message,'error'); }
   renderSection(currentSection);     // 2단계까지 다 받은 뒤 최신 상태로 한 번 더
+  updateAlertBadge();               // 🔔 안 읽은 알림 수 (받아 둔 자료로 계산 — 추가 읽기 없음)
   if(!painted) renderHome();
   ensureCurrForHome();              // 📚 반별 카드의 진도 (백그라운드 — 오면 홈을 다시 그림)
   loadSchoolHome().catch(()=>{});   // 🏫 오늘 급식·학교 일정 (백그라운드 — 늦어도 화면은 먼저 뜸)
