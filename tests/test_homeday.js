@@ -127,7 +127,9 @@ ok('내신: 1학기 중간 → 1학기 기말 → 2학기 중간', () => {
 });
 ok('두 포털이 같은 순서를 쓴다', () => {
   const t = fs.readFileSync(path.join(ROOT, 'teacher.html'), 'utf8'), s = fs.readFileSync(path.join(ROOT, 'student.html'), 'utf8');
-  const cutFn = x => { const a = x.indexOf('const NAESIN_ORDER='); return x.slice(a, x.indexOf('}', x.indexOf('function naesinTimeline', a) + 600)); };
+  // naesinTimeline 의 끝(열 0의 '}')까지만 자른다 — 글자 수로 앞질러 가면 다음 함수까지 물어
+  // 두 포털이 서로 다른 함수를 비교하게 된다 (그 함수는 포털마다 달라야 정상이다).
+  const cutFn = x => { const a = x.indexOf('const NAESIN_ORDER='); const fn = x.indexOf('function naesinTimeline', a); return x.slice(a, x.indexOf('\n}', fn) + 2); };
   assert.ok(cutFn(t).length > 200);
   assert.strictEqual(cutFn(t).split('\r').join(''), cutFn(s).split('\r').join(''));
 });
