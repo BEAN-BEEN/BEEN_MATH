@@ -1148,8 +1148,6 @@ let naesinTab='school';   // school / jikbo / exam
 let naesinExamTitle='';   // 학교 정보에서 보고 있는 시험(내신) 이름
 function rNaesin(){
   renderSubNav();
-  const tabs=[['school','🏫 학교 정보'],['neis','🗓 학사일정'],['jikbo','🔶 직보 일정'],['exam','📅 시험 정보'],['bogang','🙋 보강 체크']];
-  const tb=document.getElementById('naesinTabs'); if(tb) tb.innerHTML=tabs.map(([k,l])=>`<button class="btn ${naesinTab===k?'btn-primary':'btn-outline'} btn-sm" onclick="naesinTab='${k}';rNaesin()">${l}</button>`).join('');
   const el=document.getElementById('naesinContent'); if(!el) return;
   el.innerHTML = naesinTab==='exam' ? schoolExamCardHtml()
     : naesinTab==='jikbo' ? makeupBlockHtml()
@@ -2371,8 +2369,6 @@ function renderSection(s){
 let mgTab='students';
 function rManage(){
   renderSubNav();
-  const tabs=[['students','👥 학생 관리'],['classroom','🏫 반별 관리']];
-  const el=document.getElementById('mgTabs'); if(el) el.innerHTML=tabs.map(([k,l])=>`<button class="btn ${mgTab===k?'btn-primary':'btn-outline'} btn-sm" onclick="mgTab='${k}';rManage()">${l}</button>`).join('');
   const sc=document.getElementById('studentsContent'), cc=document.getElementById('classroomContent');
   if(sc) sc.style.display=mgTab==='students'?'':'none';
   if(cc) cc.style.display=mgTab==='classroom'?'':'none';
@@ -2383,10 +2379,8 @@ let hwTab='homework';
 function rHomeworkHub(){
   if(hwTab==='check') hwTab='homework';
   renderSubNav();
-  const tabs=[['homework','📝 숙제'],['wrong','❌ 오답'],['review','🔁 복습']];   // '검사'는 대시보드 명단에서 바로 판정하는 방식으로 대체
-  const el=document.getElementById('hwTabs'); if(el) el.innerHTML=tabs.map(([k,l])=>`<button class="btn ${hwTab===k?'btn-primary':'btn-outline'} btn-sm" onclick="hwTab='${k}';rHomeworkHub()">${l}</button>`).join('');
+  // '검사' 탭은 대시보드 명단에서 바로 판정하는 방식으로 대체됐다 (함수 첫 줄에서 숙제로 돌린다)
   // 활성 하위탭에 맞춰 제목 변경 (오답/복습인데 '숙제 관리'로 남던 문제 해결)
-  if(hwTab==='check') hwTab='homework';        // 예전에 검사 탭을 보던 상태면 숙제로
   const th=document.querySelector('#sec-homework .page-title'); if(th) th.textContent={homework:'숙제 관리',season:'시즌 현황',wrong:'오답 관리',review:'복습 관리'}[hwTab]||'숙제 관리';
   ['homework','season','wrong','review','check'].forEach(k=>{ const c=document.getElementById(k+'Content'); if(c) c.style.display=hwTab===k?'':'none'; });   // check 영역은 항상 숨김
   ({homework:rHomework,season:rSeasonBoard,wrong:rWrong,review:rReview})[hwTab]?.();
